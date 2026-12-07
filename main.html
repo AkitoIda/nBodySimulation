@@ -1,0 +1,1660 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D N-Body Simulation - Emergent Star & System Formation</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background-color: #05070c;
+    color: #e0ecff;
+    font-family: "Meiryo", "Yu Gothic", "Hiragino Kaku Gothic Pro", "Noto Sans JP", sans-serif;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* 初期設定画面（INPUT STATE） */
+  #setup-screen {
+    position: absolute;
+    inset: 0;
+    background: #0f121c;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 10;
+  }
+  #setup-screen h1 {
+    font-size: 36px;
+    color: #ffffff;
+    letter-spacing: 1px;
+    margin-bottom: 6px;
+  }
+  .subtitle {
+    color: #a0d2ff;
+    font-size: 15px;
+    margin-bottom: 14px;
+  }
+  .mode-bar {
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: #ffcd6e;
+    font-size: 16px;
+    font-weight: bold;
+  }
+  .btn {
+    background: #1e2d45;
+    color: #70e5ff;
+    border: 1px solid #4575a5;
+    padding: 6px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: bold;
+    transition: 0.15s;
+  }
+  .btn:hover { background: #2c4366; }
+  .btn-primary {
+    background: #155e75;
+    color: #ffffff;
+    border-color: #22d3ee;
+    padding: 10px 26px;
+    font-size: 16px;
+  }
+  .btn-primary:hover { background: #0e7490; }
+
+  .setup-container {
+    display: flex;
+    gap: 28px;
+    max-width: 1120px;
+    width: 100%;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .form-panel {
+    background: #141a29;
+    border: 1px solid #2e4466;
+    border-radius: 10px;
+    padding: 22px 26px;
+    width: 480px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .param-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .param-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .param-top label {
+    color: #67e8f9;
+    font-size: 15px;
+    font-weight: bold;
+  }
+  .param-top input {
+    width: 120px;
+    background: #0a0e17;
+    border: 1px solid #38bdf8;
+    color: #00ffff;
+    font-size: 20px;
+    font-weight: bold;
+    padding: 4px 10px;
+    border-radius: 5px;
+    text-align: right;
+  }
+  .param-hint {
+    color: #8296aa;
+    font-size: 12px;
+  }
+  .solar-notice {
+    color: #bbf7d0;
+    font-size: 15px;
+    padding: 14px 0;
+    line-height: 1.6;
+  }
+
+  .info-panel {
+    background: #161c2c;
+    border: 1px solid #3c699b;
+    border-radius: 10px;
+    padding: 20px 24px;
+    width: 540px;
+    font-size: 13px;
+    line-height: 1.65;
+    color: #d7e4f2;
+  }
+  .info-panel h3 {
+    color: #ffd278;
+    font-size: 15px;
+    margin-bottom: 8px;
+  }
+  .info-panel h3.green {
+    color: #82f0b4;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid #2d4664;
+  }
+  .info-panel ul {
+    list-style: none;
+    padding-left: 4px;
+  }
+  .info-panel li { margin-bottom: 4px; }
+
+  .setup-actions {
+    margin-top: 22px;
+    display: flex;
+    gap: 16px;
+    align-items: center;
+  }
+
+  /* シミュレーション中 HUD */
+  #hud {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    pointer-events: none;
+    font-family: Consolas, Monaco, "Meiryo", monospace;
+    font-size: 13px;
+    line-height: 1.45;
+    z-index: 5;
+  }
+  .hud-line { color: #c8e6ff; text-shadow: 1px 1px 2px #000; }
+  .hud-paused { color: #ffdc64; font-weight: bold; }
+  .hud-fast { color: #78ffa0; }
+  .hud-drag-on { color: #8cdcff; }
+  .hud-drag-off { color: #828c96; }
+
+  #ranking-box {
+    margin-top: 10px;
+    pointer-events: auto;
+  }
+  .rank-header {
+    color: #96c8ff;
+    font-weight: bold;
+    margin-bottom: 4px;
+  }
+  .rank-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+    color: #dcdcdc;
+    width: 220px;
+  }
+  .rank-row:hover { background: rgba(40, 80, 110, 0.5); }
+  .rank-row.selected {
+    background: rgba(30, 60, 80, 0.9);
+    color: #00ffff;
+    font-weight: bold;
+  }
+  .rank-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  /* タッチ・マウス操作補助ミニバー（Chromebook向け） */
+  #quick-toolbar {
+    position: absolute;
+    bottom: 12px;
+    left: 14px;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    z-index: 5;
+  }
+  .tool-btn {
+    background: rgba(20, 30, 48, 0.8);
+    color: #bfe3ff;
+    border: 1px solid #3a5a80;
+    border-radius: 4px;
+    padding: 4px 9px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .tool-btn:hover { background: rgba(40, 65, 100, 0.95); }
+
+  /* ヘルプオーバーレイ */
+  #help-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(5, 8, 16, 0.75);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    padding: 20px;
+  }
+  .help-modal {
+    background: rgba(16, 22, 36, 0.96);
+    border: 2px solid #468cc8;
+    border-radius: 12px;
+    max-width: 880px;
+    width: 100%;
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 24px 28px;
+    color: #dce8f5;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .help-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #325073;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+  }
+  .help-header h2 { color: #82dcff; font-size: 19px; }
+  .help-sec-title {
+    color: #ffd278;
+    font-size: 15px;
+    font-weight: bold;
+    margin: 12px 0 6px;
+  }
+  .help-sec-title.green { color: #8cf5b4; }
+  .controls-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 20px;
+    margin-top: 8px;
+  }
+  .ctrl-item { display: flex; gap: 10px; }
+  .ctrl-key { color: #6eebff; font-weight: bold; min-width: 155px; }
+</style>
+</head>
+<body>
+
+<!-- 初期設定画面 -->
+<div id="setup-screen">
+  <h1>3D N-Body Simulation</h1>
+  <div class="subtitle">〜 原始星・連星・原始惑星系円盤の自己重力形成シミュレータ 〜</div>
+
+  <div class="mode-bar">
+    <span id="mode-label">Mode: RANDOM</span>
+    <button class="btn" id="btn-toggle-mode">モード切替 [M] (RANDOM / SOLAR)</button>
+  </div>
+
+  <div class="setup-container">
+    <div class="form-panel" id="form-panel">
+      <div id="random-params">
+        <div class="param-row" style="margin-bottom:14px;">
+          <div class="param-top">
+            <label for="in-particles">Cloud Particles (粒子数):</label>
+            <input type="number" id="in-particles" value="500" min="1" max="5000">
+          </div>
+          <div class="param-hint">推奨: 200〜800（初期の密度ゆらぎ解像度）</div>
+        </div>
+        <div class="param-row" style="margin-bottom:14px;">
+          <div class="param-top">
+            <label for="in-spin">Initial Spin Mult (初期回転):</label>
+            <input type="number" id="in-spin" value="1.45" step="0.05" min="0">
+          </div>
+          <div class="param-hint">1.0=単一星系 / 1.35〜1.65=連星系ができやすい</div>
+        </div>
+        <div class="param-row">
+          <div class="param-top">
+            <label for="in-disp">Velocity Dispersion (速度分散):</label>
+            <input type="number" id="in-disp" value="0.45" step="0.05" min="0">
+          </div>
+          <div class="param-hint">0.15=整った円盤 / 0.45=複数コアの種を形成</div>
+        </div>
+      </div>
+
+      <div id="solar-params" style="display:none;">
+        <div class="solar-notice">
+          <strong>Real Solar System Preset</strong><br>
+          太陽・水星〜冥王星・月・ガリレオ衛星・タイタンを含む太陽系モデルを起動します。
+        </div>
+      </div>
+
+      <div class="param-row">
+        <div class="param-top">
+          <label for="in-drag">Gas Drag Mult (ガス抵抗):</label>
+          <input type="number" id="in-drag" value="0.4" step="0.1" min="0">
+        </div>
+        <div class="param-hint">円盤形成を促す空力抵抗（実行中 [F] で切替可）</div>
+      </div>
+    </div>
+
+    <div class="info-panel">
+      <h3>■ シミュレーション内容</h3>
+      <ul>
+        <li>・全粒子間の万有引力と衝突合体を3次元でリアルタイム計算します。</li>
+        <li>・【第1段階】分子雲が重力収縮し、中心に原始星（または連星）が誕生。</li>
+        <li>・【第2段階】主星が総質量の20%を超えると、周囲のガス円盤がケプラー軌道への整列を促し、複数の惑星候補が育ちます。</li>
+        <li>・惑星が育った後で <strong>[F]</strong> キー（ガス散逸）を押すと安定周回に移行します。</li>
+      </ul>
+
+      <h3 class="green">■ 主な操作方法（実行中は [H] で全一覧を表示）</h3>
+      <ul>
+        <li>・ドラッグ / ホイール ： カメラ回転 ＆ ズーム</li>
+        <li>・矢印キー [↑↓←→] ： 視点の平行移動（[O]で重心へ戻る）</li>
+        <li>・天体 / ランキングクリック ： 選択天体の追従（[C]で最重星を追従）</li>
+        <li>・[V] / [Shift+V] ： シミュレーション倍速変更（1x〜128x）</li>
+        <li>・[T] / [Shift+T] ： 全軌跡 / 上位10天体の軌跡表示切替</li>
+        <li>・[F] / [P] / [R] ： ガス抵抗ON/OFF / 一時停止 / 設定へ戻る</li>
+        <li>・[H] ： シミュレーション中に全操作一覧を表示</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="setup-actions">
+    <button class="btn btn-primary" id="btn-start">シミュレーション開始 [Enter]</button>
+    <button class="btn" id="btn-load">データ読込 [L] (.json)</button>
+    <input type="file" id="file-loader" accept=".json" style="display:none;">
+  </div>
+</div>
+
+<!-- 描画キャンバス -->
+<canvas id="sim-canvas"></canvas>
+
+<!-- 左上 HUD -->
+<div id="hud" style="display:none;">
+  <div id="hud-lines"></div>
+  <div id="ranking-box"></div>
+</div>
+
+<!-- 下部クイックツールバー（Chromebookトラックパッドでも操作しやすい補助ボタン） -->
+<div id="quick-toolbar" style="display:none;">
+  <button class="tool-btn" onclick="togglePause()">一時停止 [P]</button>
+  <button class="tool-btn" onclick="changeSpeed(1)">倍速 [V]</button>
+  <button class="tool-btn" onclick="toggleDrag()">ガス抵抗 [F]</button>
+  <button class="tool-btn" onclick="cycleTrail()">軌跡 [T]</button>
+  <button class="tool-btn" onclick="toggleHeaviest()">主星追従 [C]</button>
+  <button class="tool-btn" onclick="resetOrigin(false)">重心 [O]</button>
+  <button class="tool-btn" onclick="saveSimulation()">保存 [Ctrl+S]</button>
+  <button class="tool-btn" onclick="backToSetup()">設定へ [R]</button>
+  <button class="tool-btn" onclick="toggleHelp()">ヘルプ [H]</button>
+</div>
+
+<!-- ヘルプオーバーレイ -->
+<div id="help-overlay">
+  <div class="help-modal">
+    <div class="help-header">
+      <h2>3D N体シミュレーション：物理モデル解説 ＆ 操作ガイド</h2>
+      <button class="btn" onclick="toggleHelp(false)">[H] / [ESC] で閉じる</button>
+    </div>
+
+    <div class="help-sec-title">■ シミュレーションの仕組み（恒星・連星・惑星系の形成プロセス）</div>
+    <p>1. 全天体対等の万有引力計算（作用・反作用最適化）とリープフロッグ積分により、3次元空間での軌道進化を計算します。</p>
+    <p>2. <strong>【フェーズ1：重力収縮と原始星誕生】</strong>最大天体が総質量の20%未満の間は、分子雲の乱流エネルギーがわずかに冷却され、自己重力による収縮と衝突合体（運動量・角運動量保存）によって中心に主星や連星コアが誕生します。</p>
+    <p>3. <strong>【フェーズ2：ケプラー円盤による惑星形成】</strong>主星が20%以上に育つと、ガス抵抗が「主星周りのケプラー円軌道速度」との相対速度のみを減衰させるモードへ移行し、残った微惑星が同一平面の円盤へと整列します。</p>
+    <p>4. <strong>【観察のコツ】</strong>主星や連星が育った段階で <strong>[F]</strong> キーを押してガス抵抗をOFFにすると、原始惑星系円盤のガス散逸が再現され、純粋な重力相互作用のもとで周回する安定した惑星系・連星系を長く観察できます。</p>
+
+    <div class="help-sec-title green">■ キーボード ＆ マウス・トラックパッド操作一覧</div>
+    <div class="controls-grid">
+      <div class="ctrl-item"><span class="ctrl-key">[P]</span><span>一時停止 / 再開</span></div>
+      <div class="ctrl-item"><span class="ctrl-key">右ドラッグ / Shift+ドラッグ</span><span>カメラの回転（ヨー・ピッチ角度変更）</span></div>
+      <div class="ctrl-item"><span class="ctrl-key">[V] / [Shift+V]</span><span>演算スピード変更（1x 〜 128x）</span></div>
+      <div class="ctrl-item"><span class="ctrl-key">ホイール / ピンチ</span><span>ズームイン / ズームアウト</span></div>
+      <div class="ctrl-item"><span class="ctrl-key">[.] / [,]</span><span>演算スピードを1段階上げる / 下げる</span></div>
+      <div class="ctrl-item"><span class="ctrl-key">矢印キー [↑↓←→]</span><span>注視点（カメラ中心）の平行移動</span></div>
+      <div class="ctrl-item"><span class="ctrl-key">[F]</span><span>ガス抵抗（空力減衰）の ON / OFF 切替</span></div>
+      <div class="ctrl-item"><span class="ctrl-key">[Shift+↑↓] / [W][A][S][D]</span><span>ズーム調整 / カメラ角度の微調整</span></div>
+      <div class="ctrl-item"><span class="ctrl-key">[T] / [Shift + T]</span><span>全軌跡 / 上位10天体のみの軌跡切替</span></div>
+      <div class="ctrl-item"><span class="ctrl-key">天体 / ランキングクリック</span><span>選択天体をカメラ追従（再クリック解除）</span></div>
+      <div class="ctrl-item"><span class="ctrl-key">[M]</span><span>ランキング表示順切替（質量順 / 距離順）</span></div>
+      <div class="ctrl-item"><span class="ctrl-key">[C]</span><span>最重天体（主星）への自動追従 ON / OFF</span></div>
+      <div class="ctrl-item"><span class="ctrl-key">[R]</span><span>初期パラメータ設定画面へ戻る</span></div>
+      <div class="ctrl-item"><span class="ctrl-key">[O] / [Shift + O]</span><span>全体重心 / 主星周辺重心を画面中央へ移動</span></div>
+      <div class="ctrl-item"><span class="ctrl-key">[Ctrl + S]</span><span>現在のシミュレーション状態をJSON保存</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// --- 定数・太陽系データ ---
+const AU = 400.0;
+const SOLAR_SYSTEM_DATA = [
+  { name: "Sun", mass: 1000.0, r: 0.0, color: [255, 230, 100] },
+  { name: "Mercury", mass: 0.000166, r: 0.387 * AU, color: [169, 169, 169] },
+  { name: "Venus", mass: 0.00244, r: 0.723 * AU, color: [222, 184, 135] },
+  { name: "Earth", mass: 0.00300, r: 1.000 * AU, color: [100, 149, 237] },
+  { name: "Moon", mass: 0.000037, parent: "Earth", r: 0.00257 * AU, color: [200, 200, 200] },
+  { name: "Mars", mass: 0.00032, r: 1.524 * AU, color: [205, 92, 92] },
+  { name: "Ceres", mass: 0.00000047, r: 2.769 * AU, color: [180, 180, 180] },
+  { name: "Jupiter", mass: 0.954, r: 5.203 * AU, color: [218, 165, 32] },
+  { name: "Io", mass: 0.000045, parent: "Jupiter", r: 0.00282 * AU, color: [255, 255, 100] },
+  { name: "Europa", mass: 0.000024, parent: "Jupiter", r: 0.00449 * AU, color: [220, 220, 220] },
+  { name: "Ganymede", mass: 0.000074, parent: "Jupiter", r: 0.00715 * AU, color: [170, 170, 170] },
+  { name: "Callisto", mass: 0.000054, parent: "Jupiter", r: 0.01258 * AU, color: [140, 140, 140] },
+  { name: "Saturn", mass: 0.285, r: 9.537 * AU, color: [244, 164, 96] },
+  { name: "Titan", mass: 0.000067, parent: "Saturn", r: 0.00817 * AU, color: [255, 215, 0] },
+  { name: "Uranus", mass: 0.044, r: 19.191 * AU, color: [173, 216, 230] },
+  { name: "Neptune", mass: 0.051, r: 30.069 * AU, color: [65, 105, 225] },
+  { name: "Pluto", mass: 0.000007, r: 39.482 * AU, color: [221, 160, 221] },
+];
+
+const G = 1.0;
+const DT = 0.1;
+const BASE_R = 400.0;
+const INITIAL_MASS = 1000.0;
+const MASS_JITTER_SIGMA = 0.55;
+const MASS_JITTER_MIN_RATIO = 0.25;
+const MASS_JITTER_MAX_RATIO = 3.5;
+const ANGULAR_SPEED_BASE = 0.0085;
+const DISPERSION_SPEED_BASE = 0.20;
+const BASE_GAS_DRAG = 0.0025;
+const BASE_STAR_RADIUS = 1.45;
+const SOFTENING = 0.25;
+const SPEED_LEVELS = [1, 2, 4, 8, 16, 32, 64, 128];
+const FOV = 800.0;
+const MAX_TRAIL_LEN = 300;
+const CAMERA_MOVE_SPEED = 15.0;
+
+// --- シミュレーション状態変数 ---
+let appState = "INPUT"; // "INPUT" | "SIMULATION"
+let simMode = "RANDOM"; // "RANDOM" | "SOLAR"
+
+let numParticles = 0;
+let pos = new Float64Array(0);
+let vel = new Float64Array(0);
+let acc = new Float64Array(0);
+let newAcc = new Float64Array(0);
+let mass = new Float64Array(0);
+let radii = new Float64Array(0);
+let baseColors = new Uint8Array(0);
+let enabled = new Uint8Array(0);
+let spin = new Float64Array(0);
+let trails = [];
+
+let initialSnapshot = null;
+
+let baseMass = INITIAL_MASS;
+let initialTotalMass = INITIAL_MASS;
+let axisDrawLength = 600.0;
+
+let trailMode = "OFF"; // "OFF" | "ALL" | "TOP10"
+let gasDragEnabled = true;
+let gasDragMultiplier = 1.0;
+let paused = false;
+let speedIdx = 1;
+let showHelp = false;
+
+let focusMode = "FIXED"; // "FIXED" | "HEAVIEST" | "TARGET"
+let focusedIdx = -1;
+let rankByDist = false;
+
+let targetPos = [0.0, 0.0, 0.0];
+let gridOrigin = [0.0, 0.0, 0.0];
+let camYaw = 0.0;
+let camPitch = 0.45;
+let camDist = 1000.0;
+
+let isOrbiting = false;
+let lastMousePos = [0, 0];
+const keysDown = new Set();
+
+// キャンバス・描画キャッシュ
+const canvas = document.getElementById("sim-canvas");
+const ctx = canvas.getContext("2d");
+let screenW = window.innerWidth;
+let screenH = window.innerHeight;
+const sphereCache = new Map();
+let projectedScreenCache = []; // クリック判定用
+
+// FPS計測
+let lastFrameTime = performance.now();
+let currentFps = 60;
+
+function resizeCanvas() {
+  screenW = window.innerWidth;
+  screenH = window.innerHeight;
+  canvas.width = screenW;
+  canvas.height = screenH;
+}
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
+
+// --- ユーティリティ関数 ---
+function randNormal() {
+  let u = 0, v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+}
+
+function generateNaturalMasses(num, bMass) {
+  const arr = new Float64Array(num);
+  for (let i = 0; i < num; i++) {
+    const raw = Math.exp(MASS_JITTER_SIGMA * randNormal());
+    const clipped = Math.min(MASS_JITTER_MAX_RATIO, Math.max(MASS_JITTER_MIN_RATIO, raw));
+    arr[i] = clipped * bMass;
+  }
+  return arr;
+}
+
+function hsvToRgb(h, s, v) {
+  const i = Math.floor(h * 6);
+  const f = h * 6 - i;
+  const p = v * (1 - s);
+  const q = v * (1 - f * s);
+  const t = v * (1 - (1 - f) * s);
+  let r, g, b;
+  switch (i % 6) {
+    case 0: r = v; g = t; b = p; break;
+    case 1: r = q; g = v; b = p; break;
+    case 2: r = p; g = v; b = t; break;
+    case 3: r = p; g = q; b = v; break;
+    case 4: r = t; g = p; b = v; break;
+    case 5: r = v; g = p; b = q; break;
+  }
+  return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
+}
+
+function generateDistinctColors(num) {
+  const golden = 0.618033988749895;
+  let hue = Math.random();
+  const cols = new Uint8Array(num * 3);
+  for (let i = 0; i < num; i++) {
+    hue = (hue + golden) % 1.0;
+    const [r, g, b] = hsvToRgb(hue, 0.85, 0.95);
+    cols[i * 3] = r;
+    cols[i * 3 + 1] = g;
+    cols[i * 3 + 2] = b;
+  }
+  return cols;
+}
+
+function randomUnitVector3D() {
+  const z = Math.random() * 2.0 - 1.0;
+  const theta = Math.random() * 2.0 * Math.PI;
+  const rxy = Math.sqrt(Math.max(0.0, 1.0 - z * z));
+  return [rxy * Math.cos(theta), rxy * Math.sin(theta), z];
+}
+
+// 立体シェーディング済み天体スプライトの生成・キャッシュ
+function getShadedSphereCanvas(r, g, b, radius, isSun) {
+  const key = `${r},${g},${b},${radius},${isSun ? 1 : 0}`;
+  let cached = sphereCache.get(key);
+  if (cached) return cached;
+  if (sphereCache.size > 3000) sphereCache.clear();
+
+  const size = radius * 2 + 4;
+  const off = document.createElement("canvas");
+  off.width = size;
+  off.height = size;
+  const octx = off.getContext("2d");
+  const c = size / 2;
+
+  if (radius <= 2) {
+    octx.fillStyle = `rgb(${r},${g},${b})`;
+    octx.beginPath();
+    octx.arc(c, c, Math.max(1, radius), 0, Math.PI * 2);
+    octx.fill();
+    sphereCache.set(key, off);
+    return off;
+  }
+
+  if (isSun) {
+    const grad = octx.createRadialGradient(c, c, radius * 0.1, c, c, radius);
+    const cr = Math.min(255, Math.round(r + (255 - r) * 0.65));
+    const cg = Math.min(255, Math.round(g + (255 - g) * 0.65));
+    const cb = Math.min(255, Math.round(b + (255 - b) * 0.65));
+    grad.addColorStop(0, `rgba(${cr},${cg},${cb},1)`);
+    grad.addColorStop(0.65, `rgba(${r},${g},${b},1)`);
+    grad.addColorStop(1, `rgba(${Math.round(r*0.4)},${Math.round(g*0.4)},${Math.round(b*0.4)},0)`);
+    octx.fillStyle = grad;
+    octx.beginPath();
+    octx.arc(c, c, radius, 0, Math.PI * 2);
+    octx.fill();
+  } else {
+    const lx = c - radius * 0.35;
+    const ly = c - radius * 0.42;
+    const grad = octx.createRadialGradient(lx, ly, radius * 0.08, c, c, radius);
+    const hr = Math.min(255, Math.round(r * 1.25 + 45));
+    const hg = Math.min(255, Math.round(g * 1.25 + 45));
+    const hb = Math.min(255, Math.round(b * 1.25 + 45));
+    grad.addColorStop(0, `rgb(${hr},${hg},${hb})`);
+    grad.addColorStop(0.55, `rgb(${r},${g},${b})`);
+    grad.addColorStop(1, `rgb(${Math.round(r*0.18)},${Math.round(g*0.18)},${Math.round(b*0.18)})`);
+    octx.fillStyle = grad;
+    octx.beginPath();
+    octx.arc(c, c, radius, 0, Math.PI * 2);
+    octx.fill();
+  }
+
+  sphereCache.set(key, off);
+  return off;
+}
+
+// --- 物理演算エンジン（作用・反作用対称計算 + リープフロッグ積分） ---
+function computeGravityAccInplace(outAcc) {
+  const n = numParticles;
+  const eps2 = SOFTENING * SOFTENING;
+  outAcc.fill(0.0);
+
+  for (let i = 0; i < n; i++) {
+    if (!enabled[i]) continue;
+    const i3 = i * 3;
+    const px = pos[i3];
+    const py = pos[i3 + 1];
+    const pz = pos[i3 + 2];
+    const mig = G * mass[i];
+    let axi = outAcc[i3];
+    let ayi = outAcc[i3 + 1];
+    let azi = outAcc[i3 + 2];
+
+    for (let j = i + 1; j < n; j++) {
+      if (!enabled[j]) continue;
+      const j3 = j * 3;
+      const dx = pos[j3] - px;
+      const dy = pos[j3 + 1] - py;
+      const dz = pos[j3 + 2] - pz;
+      const dist2 = dx * dx + dy * dy + dz * dz + eps2;
+      const invD = 1.0 / Math.sqrt(dist2);
+      const invD3 = invD * invD * invD;
+
+      const fj = G * mass[j] * invD3;
+      axi += dx * fj;
+      ayi += dy * fj;
+      azi += dz * fj;
+
+      const fi = mig * invD3;
+      outAcc[j3] -= dx * fi;
+      outAcc[j3 + 1] -= dy * fi;
+      outAcc[j3 + 2] -= dz * fi;
+    }
+
+    outAcc[i3] = axi;
+    outAcc[i3 + 1] = ayi;
+    outAcc[i3 + 2] = azi;
+  }
+}
+
+function stepSimulationSubsteps(steps, dragCoeff) {
+  const n = numParticles;
+  const halfDt = 0.5 * DT;
+  const halfDt2 = 0.5 * DT * DT;
+  const eps2 = SOFTENING * SOFTENING;
+  const massThresh = initialTotalMass * 0.05;
+  const invBaseMass = 1.0 / baseMass;
+
+  for (let s = 0; s < steps; s++) {
+    // 1. 位置更新（Drift）
+    for (let i = 0; i < n; i++) {
+      if (!enabled[i]) continue;
+      const i3 = i * 3;
+      pos[i3] += vel[i3] * DT + acc[i3] * halfDt2;
+      pos[i3 + 1] += vel[i3 + 1] * DT + acc[i3 + 1] * halfDt2;
+      pos[i3 + 2] += vel[i3 + 2] * DT + acc[i3 + 2] * halfDt2;
+    }
+
+    // 2. 運動量・角運動量保存に基づく衝突合体
+    for (let i = 0; i < n; i++) {
+      if (!enabled[i]) continue;
+      const i3 = i * 3;
+      let mi = mass[i];
+      let ri = radii[i];
+
+      for (let j = i + 1; j < n; j++) {
+        if (!enabled[j]) continue;
+        const j3 = j * 3;
+        const mj = mass[j];
+        const rj = radii[j];
+        const contact = ri + rj;
+
+        const dx = pos[j3] - pos[i3];
+        const dy = pos[j3 + 1] - pos[i3 + 1];
+        const dz = pos[j3 + 2] - pos[i3 + 2];
+
+        if (dx * dx + dy * dy + dz * dz < contact * contact) {
+          const totM = mi + mj;
+          const invTotM = 1.0 / totM;
+          const newPx = (mi * pos[i3] + mj * pos[j3]) * invTotM;
+          const newPy = (mi * pos[i3 + 1] + mj * pos[j3 + 1]) * invTotM;
+          const newPz = (mi * pos[i3 + 2] + mj * pos[j3 + 2]) * invTotM;
+
+          const newVx = (mi * vel[i3] + mj * vel[j3]) * invTotM;
+          const newVy = (mi * vel[i3 + 1] + mj * vel[j3 + 1]) * invTotM;
+          const newVz = (mi * vel[i3 + 2] + mj * vel[j3 + 2]) * invTotM;
+
+          if (totM > massThresh) {
+            const rix = pos[i3] - newPx, riy = pos[i3 + 1] - newPy, riz = pos[i3 + 2] - newPz;
+            const vix = vel[i3] - newVx, viy = vel[i3 + 1] - newVy, viz = vel[i3 + 2] - newVz;
+            const rjx = pos[j3] - newPx, rjy = pos[j3 + 1] - newPy, rjz = pos[j3 + 2] - newPz;
+            const vjx = vel[j3] - newVx, vjy = vel[j3 + 1] - newVy, vjz = vel[j3 + 2] - newVz;
+
+            const lix = mi * (riy * viz - riz * viy);
+            const liy = mi * (riz * vix - rix * viz);
+            const liz = mi * (rix * viy - riy * vix);
+
+            const ljx = mj * (rjy * vjz - rjz * vjy);
+            const ljy = mj * (rjz * vjx - rjx * vjz);
+            const ljz = mj * (rjx * vjy - rjy * vjx);
+
+            spin[i3] += spin[j3] + lix + ljx;
+            spin[i3 + 1] += spin[j3 + 1] + liy + ljy;
+            spin[i3 + 2] += spin[j3 + 2] + liz + ljz;
+          } else {
+            spin[i3] = 0.0;
+            spin[i3 + 1] = 0.0;
+            spin[i3 + 2] = 0.0;
+          }
+
+          pos[i3] = newPx; pos[i3 + 1] = newPy; pos[i3 + 2] = newPz;
+          vel[i3] = newVx; vel[i3 + 1] = newVy; vel[i3 + 2] = newVz;
+          acc[i3] = (mi * acc[i3] + mj * acc[j3]) * invTotM;
+          acc[i3 + 1] = (mi * acc[i3 + 1] + mj * acc[j3 + 1]) * invTotM;
+          acc[i3 + 2] = (mi * acc[i3 + 2] + mj * acc[j3 + 2]) * invTotM;
+
+          for (let c = 0; c < 3; c++) {
+            let val = Math.round((mi * baseColors[i3 + c] + mj * baseColors[j3 + c]) * invTotM);
+            baseColors[i3 + c] = Math.min(235, Math.max(0, val));
+          }
+
+          if (focusedIdx === j) focusedIdx = i;
+
+          mi = totM;
+          mass[i] = mi;
+          ri = BASE_STAR_RADIUS * Math.cbrt(mi * invBaseMass);
+          radii[i] = ri;
+          enabled[j] = 0;
+        }
+      }
+    }
+
+    // 3. 万有引力再計算
+    computeGravityAccInplace(newAcc);
+
+    // 4. 速度更新（Kick）＋ ガス抵抗（2段階モデル）
+    let hostIdx = -1;
+    let maxM = -1.0;
+    let totalM = 0.0;
+    for (let i = 0; i < n; i++) {
+      if (enabled[i]) {
+        totalM += mass[i];
+        if (mass[i] > maxM) {
+          maxM = mass[i];
+          hostIdx = i;
+        }
+      }
+    }
+
+    const hasCentralStar = hostIdx !== -1 && totalM > 0.0 && (maxM / totalM) >= 0.20;
+    let cx = 0.0, cy = 0.0, cvx = 0.0, cvy = 0.0, cvz = 0.0;
+    if (hasCentralStar) {
+      const h3 = hostIdx * 3;
+      cx = pos[h3]; cy = pos[h3 + 1];
+      cvx = vel[h3]; cvy = vel[h3 + 1]; cvz = vel[h3 + 2];
+    }
+
+    const dampCool = dragCoeff > 0.0 ? 1.0 / (1.0 + (dragCoeff * 0.45) * DT) : 1.0;
+    const gMaxM = G * maxM;
+
+    for (let i = 0; i < n; i++) {
+      if (!enabled[i]) continue;
+      const i3 = i * 3;
+
+      let vx = vel[i3] + halfDt * (acc[i3] + newAcc[i3]);
+      let vy = vel[i3 + 1] + halfDt * (acc[i3 + 1] + newAcc[i3 + 1]);
+      let vz = vel[i3 + 2] + halfDt * (acc[i3 + 2] + newAcc[i3 + 2]);
+
+      if (dragCoeff > 0.0) {
+        if (!hasCentralStar) {
+          vx *= dampCool;
+          vy *= dampCool;
+          vz *= dampCool;
+        } else if (i !== hostIdx) {
+          const rx = pos[i3] - cx;
+          const ry = pos[i3 + 1] - cy;
+          const rxy2 = rx * rx + ry * ry;
+          if (rxy2 > 1e-8) {
+            const rxy = Math.sqrt(rxy2);
+            const effR = Math.sqrt(rxy2 + eps2);
+            const vKep = Math.sqrt(gMaxM / effR);
+            const invRxy = 1.0 / rxy;
+            const tx = -ry * invRxy;
+            const ty = rx * invRxy;
+            const gasVx = cvx + tx * vKep;
+            const gasVy = cvy + ty * vKep;
+            const gasVz = cvz;
+
+            const massRatio = maxM / Math.max(mass[i], 1e-6);
+            const effDrag = dragCoeff * Math.min(2.0, Math.pow(massRatio, 0.25) * 0.4);
+            const damp = 1.0 / (1.0 + effDrag * DT);
+
+            vx = gasVx + (vx - gasVx) * damp;
+            vy = gasVy + (vy - gasVy) * damp;
+            vz = gasVz + (vz - gasVz) * damp;
+          }
+        }
+      }
+
+      vel[i3] = vx; vel[i3 + 1] = vy; vel[i3 + 2] = vz;
+      acc[i3] = newAcc[i3]; acc[i3 + 1] = newAcc[i3 + 1]; acc[i3 + 2] = newAcc[i3 + 2];
+    }
+  }
+}
+
+// --- 初期化関数 ---
+function saveInitialSnapshot() {
+  initialSnapshot = {
+    numParticles,
+    baseMass,
+    initialTotalMass,
+    simMode,
+    gasDragMultiplier,
+    pos: Array.from(pos),
+    vel: Array.from(vel),
+    mass: Array.from(mass),
+    baseColors: Array.from(baseColors),
+    enabled: Array.from(enabled),
+    spin: Array.from(spin),
+  };
+}
+
+function initArrays(num) {
+  numParticles = num;
+  pos = new Float64Array(num * 3);
+  vel = new Float64Array(num * 3);
+  acc = new Float64Array(num * 3);
+  newAcc = new Float64Array(num * 3);
+  mass = new Float64Array(num);
+  radii = new Float64Array(num);
+  baseColors = new Uint8Array(num * 3);
+  enabled = new Uint8Array(num);
+  enabled.fill(1);
+  spin = new Float64Array(num * 3);
+  trails = Array.from({ length: num }, () => []);
+}
+
+function startRandomSimulation(num, spinMult, dispMult, gasMult) {
+  initArrays(num);
+  const scale = Math.sqrt(Math.max(1, num) / 32.0);
+  const cRadius = BASE_R * scale;
+  axisDrawLength = cRadius * 1.4;
+
+  targetPos = [0.0, 0.0, 0.0];
+  gridOrigin = [0.0, 0.0, 0.0];
+  camYaw = 0.0;
+  camPitch = 0.45;
+  camDist = 1000.0 * scale;
+
+  baseMass = INITIAL_MASS;
+  mass = generateNaturalMasses(num, INITIAL_MASS);
+  baseColors = generateDistinctColors(num);
+
+  const zFlatten = spinMult > 0.0 ? 0.65 : 1.0;
+  let totalM = 0.0;
+  let comX = 0.0, comY = 0.0, comZ = 0.0;
+
+  for (let i = 0; i < num; i++) {
+    const dir = randomUnitVector3D();
+    const r = cRadius * Math.pow(Math.random(), 1.0 / 2.2);
+    const px = dir[0] * r;
+    const py = dir[1] * r;
+    const pz = dir[2] * r * zFlatten;
+    pos[i * 3] = px;
+    pos[i * 3 + 1] = py;
+    pos[i * 3 + 2] = pz;
+
+    const m = mass[i];
+    totalM += m;
+    comX += m * px;
+    comY += m * py;
+    comZ += m * pz;
+    radii[i] = BASE_STAR_RADIUS * Math.cbrt(m / baseMass);
+  }
+
+  initialTotalMass = totalM > 0 ? totalM : INITIAL_MASS;
+  if (totalM > 0) {
+    comX /= totalM; comY /= totalM; comZ /= totalM;
+    for (let i = 0; i < num; i++) {
+      pos[i * 3] -= comX;
+      pos[i * 3 + 1] -= comY;
+      pos[i * 3 + 2] -= comZ;
+    }
+  }
+
+  // 初期回転（Spin）
+  const omegaZ = ANGULAR_SPEED_BASE * spinMult;
+  if (spinMult > 0.0) {
+    for (let i = 0; i < num; i++) {
+      // omega x r = (-omegaZ * y, omegaZ * x, 0)
+      vel[i * 3] += -omegaZ * pos[i * 3 + 1];
+      vel[i * 3 + 1] += omegaZ * pos[i * 3];
+    }
+  }
+
+  // 初期速度分散（Dispersion）
+  if (dispMult > 0.0) {
+    const sigma = DISPERSION_SPEED_BASE * dispMult;
+    for (let i = 0; i < num * 3; i++) {
+      vel[i] += randNormal() * sigma;
+    }
+  }
+
+  // 重心運動量ゼロ化
+  if (totalM > 0) {
+    let pxSum = 0.0, pySum = 0.0, pzSum = 0.0;
+    for (let i = 0; i < num; i++) {
+      const m = mass[i];
+      pxSum += m * vel[i * 3];
+      pySum += m * vel[i * 3 + 1];
+      pzSum += m * vel[i * 3 + 2];
+    }
+    const vxOff = pxSum / totalM, vyOff = pySum / totalM, vzOff = pzSum / totalM;
+    for (let i = 0; i < num; i++) {
+      vel[i * 3] -= vxOff;
+      vel[i * 3 + 1] -= vyOff;
+      vel[i * 3 + 2] -= vzOff;
+    }
+  }
+
+  computeGravityAccInplace(acc);
+
+  trailMode = "OFF";
+  gasDragEnabled = gasMult > 0.0;
+  gasDragMultiplier = Math.max(0.0, gasMult);
+  paused = false;
+  showHelp = false;
+  speedIdx = 1;
+  focusMode = "FIXED";
+  focusedIdx = -1;
+  rankByDist = false;
+
+  saveInitialSnapshot();
+  enterSimulationScreen();
+}
+
+function startSolarSimulation(gasMult) {
+  const num = SOLAR_SYSTEM_DATA.length;
+  initArrays(num);
+  axisDrawLength = BASE_R * 2.0;
+
+  targetPos = [0.0, 0.0, 0.0];
+  gridOrigin = [0.0, 0.0, 0.0];
+  camYaw = 0.0;
+  camPitch = 0.45;
+  camDist = 2000.0;
+  baseMass = 1000.0;
+
+  const nameToIdx = {};
+  SOLAR_SYSTEM_DATA.forEach((d, idx) => { nameToIdx[d.name] = idx; });
+
+  let totalM = 0.0;
+  for (let i = 0; i < num; i++) {
+    const d = SOLAR_SYSTEM_DATA[i];
+    mass[i] = d.mass;
+    totalM += d.mass;
+    radii[i] = BASE_STAR_RADIUS * Math.cbrt(d.mass / baseMass);
+    baseColors[i * 3] = d.color[0];
+    baseColors[i * 3 + 1] = d.color[1];
+    baseColors[i * 3 + 2] = d.color[2];
+
+    if (d.r === 0.0) {
+      pos[i * 3] = 0; pos[i * 3 + 1] = 0; pos[i * 3 + 2] = 0;
+      vel[i * 3] = 0; vel[i * 3 + 1] = 0; vel[i * 3 + 2] = 0;
+    } else {
+      const theta = Math.random() * 2.0 * Math.PI;
+      const r = d.r;
+      if (d.parent && d.parent in nameToIdx) {
+        const pIdx = nameToIdx[d.parent];
+        const v = Math.sqrt(G * mass[pIdx] / r);
+        pos[i * 3] = pos[pIdx * 3] + r * Math.cos(theta);
+        pos[i * 3 + 1] = pos[pIdx * 3 + 1] + r * Math.sin(theta);
+        pos[i * 3 + 2] = pos[pIdx * 3 + 2];
+        vel[i * 3] = vel[pIdx * 3] - v * Math.sin(theta);
+        vel[i * 3 + 1] = vel[pIdx * 3 + 1] + v * Math.cos(theta);
+        vel[i * 3 + 2] = vel[pIdx * 3 + 2];
+      } else {
+        const v = Math.sqrt(G * baseMass / r);
+        pos[i * 3] = r * Math.cos(theta);
+        pos[i * 3 + 1] = r * Math.sin(theta);
+        pos[i * 3 + 2] = 0.0;
+        vel[i * 3] = -v * Math.sin(theta);
+        vel[i * 3 + 1] = v * Math.cos(theta);
+        vel[i * 3 + 2] = 0.0;
+      }
+    }
+  }
+
+  initialTotalMass = totalM > 0 ? totalM : INITIAL_MASS;
+  if (totalM > 0) {
+    let cmX = 0, cmY = 0, cmZ = 0, cvX = 0, cvY = 0, cvZ = 0;
+    for (let i = 0; i < num; i++) {
+      cmX += mass[i] * pos[i * 3]; cmY += mass[i] * pos[i * 3 + 1]; cmZ += mass[i] * pos[i * 3 + 2];
+      cvX += mass[i] * vel[i * 3]; cvY += mass[i] * vel[i * 3 + 1]; cvZ += mass[i] * vel[i * 3 + 2];
+    }
+    cmX /= totalM; cmY /= totalM; cmZ /= totalM;
+    cvX /= totalM; cvY /= totalM; cvZ /= totalM;
+    for (let i = 0; i < num; i++) {
+      pos[i * 3] -= cmX; pos[i * 3 + 1] -= cmY; pos[i * 3 + 2] -= cmZ;
+      vel[i * 3] -= cvX; vel[i * 3 + 1] -= cvY; vel[i * 3 + 2] -= cvZ;
+    }
+  }
+
+  computeGravityAccInplace(acc);
+
+  trailMode = "OFF";
+  gasDragEnabled = gasMult > 0.0;
+  gasDragMultiplier = Math.max(0.0, gasMult);
+  paused = false;
+  showHelp = false;
+  speedIdx = 1;
+  focusMode = "FIXED";
+  focusedIdx = -1;
+  rankByDist = true;
+
+  saveInitialSnapshot();
+  enterSimulationScreen();
+}
+
+function enterSimulationScreen() {
+  appState = "SIMULATION";
+  document.getElementById("setup-screen").style.display = "none";
+  document.getElementById("hud").style.display = "block";
+  document.getElementById("quick-toolbar").style.display = "flex";
+}
+
+function backToSetup() {
+  trails.forEach(t => t.length = 0);
+  showHelp = false;
+  document.getElementById("help-overlay").style.display = "none";
+  document.getElementById("setup-screen").style.display = "flex";
+  document.getElementById("hud").style.display = "none";
+  document.getElementById("quick-toolbar").style.display = "none";
+  appState = "INPUT";
+}
+
+// --- 3D 投影・描画 ---
+function projectPoint(px, py, pz, cx, cy, cosY, sinY, cosP, sinP) {
+  const rx = px - targetPos[0];
+  const ry = py - targetPos[1];
+  const rz = pz - targetPos[2];
+
+  const x1 = rx * cosY - ry * sinY;
+  const y1 = rx * sinY + ry * cosY;
+  const z1 = rz;
+
+  const camX = x1;
+  const camY = y1 * sinP + z1 * cosP;
+  const camZ = y1 * cosP - z1 * sinP;
+
+  const depth = camDist + camZ;
+  const safeDepth = Math.max(depth, 1.0);
+  const scale = FOV / safeDepth;
+  const sx = cx + camX * scale;
+  const sy = cy - camY * scale;
+  return [sx, sy, depth, scale];
+}
+
+function drawGridAndAxis(cx, cy, cosY, sinY, cosP, sinP) {
+  const gridRadius = 600;
+  const step = 150;
+  ctx.strokeStyle = "#19202d";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+
+  for (let c = -gridRadius; c <= gridRadius; c += step) {
+    const p1 = projectPoint(gridOrigin[0] + c, gridOrigin[1] - gridRadius, gridOrigin[2], cx, cy, cosY, sinY, cosP, sinP);
+    const p2 = projectPoint(gridOrigin[0] + c, gridOrigin[1] + gridRadius, gridOrigin[2], cx, cy, cosY, sinY, cosP, sinP);
+    if (p1[2] > 10 && p2[2] > 10) {
+      ctx.moveTo(p1[0], p1[1]);
+      ctx.lineTo(p2[0], p2[1]);
+    }
+    const p3 = projectPoint(gridOrigin[0] - gridRadius, gridOrigin[1] + c, gridOrigin[2], cx, cy, cosY, sinY, cosP, sinP);
+    const p4 = projectPoint(gridOrigin[0] + gridRadius, gridOrigin[1] + c, gridOrigin[2], cx, cy, cosY, sinY, cosP, sinP);
+    if (p3[2] > 10 && p4[2] > 10) {
+      ctx.moveTo(p3[0], p3[1]);
+      ctx.lineTo(p4[0], p4[1]);
+    }
+  }
+  ctx.stroke();
+
+  // Z軸（回転軸）
+  const pSouth = projectPoint(gridOrigin[0], gridOrigin[1], gridOrigin[2] - axisDrawLength, cx, cy, cosY, sinY, cosP, sinP);
+  const pNorth = projectPoint(gridOrigin[0], gridOrigin[1], gridOrigin[2] + axisDrawLength, cx, cy, cosY, sinY, cosP, sinP);
+  if (pSouth[2] > 10 && pNorth[2] > 10) {
+    ctx.beginPath();
+    ctx.moveTo(pSouth[0], pSouth[1]);
+    ctx.lineTo(pNorth[0], pNorth[1]);
+    ctx.stroke();
+
+    ctx.fillStyle = "#2d3a50";
+    ctx.beginPath();
+    ctx.arc(pNorth[0], pNorth[1], 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#3c4b64";
+    ctx.font = "12px monospace";
+    ctx.fillText("N (Axis)", pNorth[0] + 6, pNorth[1] - 4);
+  }
+}
+
+// --- 操作アクション関数 ---
+function togglePause() { paused = !paused; }
+function changeSpeed(delta) {
+  speedIdx = (speedIdx + delta + SPEED_LEVELS.length) % SPEED_LEVELS.length;
+}
+function toggleDrag() { gasDragEnabled = !gasDragEnabled; }
+function cycleTrail() {
+  trails.forEach(t => t.length = 0);
+  if (trailMode === "OFF") trailMode = "ALL";
+  else if (trailMode === "ALL") trailMode = "TOP10";
+  else trailMode = "OFF";
+}
+function toggleHeaviest() {
+  if (focusMode === "HEAVIEST") {
+    focusMode = "FIXED";
+    focusedIdx = -1;
+  } else {
+    focusMode = "HEAVIEST";
+  }
+  trails.forEach(t => t.length = 0);
+}
+function toggleHelp(forceState) {
+  showHelp = typeof forceState === "boolean" ? forceState : !showHelp;
+  document.getElementById("help-overlay").style.display = showHelp ? "flex" : "none";
+}
+
+function resetOrigin(localOnly) {
+  if (numParticles === 0) return;
+  let hostIdx = -1, maxM = -1;
+  for (let i = 0; i < numParticles; i++) {
+    if (enabled[i] && mass[i] > maxM) { maxM = mass[i]; hostIdx = i; }
+  }
+  if (hostIdx === -1) return;
+
+  const hx = pos[hostIdx * 3], hy = pos[hostIdx * 3 + 1], hz = pos[hostIdx * 3 + 2];
+  let sumM = 0, cx = 0, cy = 0, cz = 0;
+  for (let i = 0; i < numParticles; i++) {
+    if (!enabled[i]) continue;
+    const px = pos[i * 3], py = pos[i * 3 + 1], pz = pos[i * 3 + 2];
+    if (localOnly) {
+      const d = Math.hypot(px - hx, py - hy, pz - hz);
+      if (d >= 5000.0) continue;
+    }
+    sumM += mass[i];
+    cx += mass[i] * px;
+    cy += mass[i] * py;
+    cz += mass[i] * pz;
+  }
+  if (sumM > 0) {
+    targetPos = [cx / sumM, cy / sumM, cz / sumM];
+    gridOrigin = [...targetPos];
+    if (focusMode !== "FIXED") trails.forEach(t => t.length = 0);
+    focusMode = "FIXED";
+    focusedIdx = -1;
+  }
+}
+
+function saveSimulation() {
+  const payload = {
+    numParticles,
+    baseMass,
+    initialTotalMass,
+    simMode,
+    gasDragMultiplier,
+    pos: Array.from(pos),
+    vel: Array.from(vel),
+    acc: Array.from(acc),
+    mass: Array.from(mass),
+    baseColors: Array.from(baseColors),
+    enabled: Array.from(enabled),
+    spin: Array.from(spin),
+    initialSnapshot
+  };
+  const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `nbody_${simMode.toLowerCase()}_${Date.now()}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// --- メインループ ---
+function mainLoop(now) {
+  const dtFrame = now - lastFrameTime;
+  lastFrameTime = now;
+  if (dtFrame > 0) currentFps = currentFps * 0.9 + (1000 / dtFrame) * 0.1;
+
+  if (appState === "SIMULATION") {
+    // 連続キーカメラ操作
+    if (!showHelp) {
+      const rotSpeed = 0.03;
+      const ctrl = keysDown.has("ControlLeft") || keysDown.has("ControlRight") || keysDown.has("MetaLeft") || keysDown.has("MetaRight");
+      const shift = keysDown.has("ShiftLeft") || keysDown.has("ShiftRight");
+
+      if (keysDown.has("KeyW")) camPitch = Math.min(Math.PI / 2 - 0.05, camPitch + rotSpeed);
+      if (keysDown.has("KeyS") && !ctrl) camPitch = Math.max(-Math.PI / 2 + 0.05, camPitch - rotSpeed);
+      if (keysDown.has("KeyA")) camYaw -= rotSpeed;
+      if (keysDown.has("KeyD")) camYaw += rotSpeed;
+
+      if (shift) {
+        if (keysDown.has("ArrowUp")) camDist = Math.max(30.0, camDist * 0.97);
+        if (keysDown.has("ArrowDown")) camDist = Math.min(5000000.0, camDist / 0.97);
+      } else {
+        const moveSpd = CAMERA_MOVE_SPEED * (camDist / FOV);
+        const cosY = Math.cos(camYaw), sinY = Math.sin(camYaw);
+        const cosP = Math.cos(camPitch), sinP = Math.sin(camPitch);
+        const right = [cosY, sinY, 0.0];
+        const up = [-sinY * sinP, cosY * sinP, cosP];
+        let moved = false;
+        if (keysDown.has("ArrowUp")) { targetPos[0] += up[0]*moveSpd; targetPos[1] += up[1]*moveSpd; targetPos[2] += up[2]*moveSpd; moved = true; }
+        if (keysDown.has("ArrowDown")) { targetPos[0] -= up[0]*moveSpd; targetPos[1] -= up[1]*moveSpd; targetPos[2] -= up[2]*moveSpd; moved = true; }
+        if (keysDown.has("ArrowLeft")) { targetPos[0] -= right[0]*moveSpd; targetPos[1] -= right[1]*moveSpd; moved = true; }
+        if (keysDown.has("ArrowRight")) { targetPos[0] += right[0]*moveSpd; targetPos[1] += right[1]*moveSpd; moved = true; }
+        if (moved) {
+          if (focusMode !== "FIXED") trails.forEach(t => t.length = 0);
+          focusMode = "FIXED";
+          focusedIdx = -1;
+        }
+      }
+    }
+
+    const currentSpeed = SPEED_LEVELS[speedIdx];
+    const activeDrag = gasDragEnabled ? BASE_GAS_DRAG * gasDragMultiplier : 0.0;
+
+    if (!paused && numParticles > 0) {
+      stepSimulationSubsteps(currentSpeed, activeDrag);
+    }
+
+    // 集計・主星判定
+    let activeCount = 0;
+    let sunIdx = -1;
+    let maxM = -1;
+    for (let i = 0; i < numParticles; i++) {
+      if (enabled[i]) {
+        activeCount++;
+        if (mass[i] > maxM) { maxM = mass[i]; sunIdx = i; }
+      }
+    }
+
+    let sunMassPct = 0.0;
+    let mainOmegaMag = 0.0;
+    let sunPos = [0, 0, 0];
+
+    if (sunIdx !== -1) {
+      const s3 = sunIdx * 3;
+      sunPos = [pos[s3], pos[s3 + 1], pos[s3 + 2]];
+      sunMassPct = (mass[sunIdx] / initialTotalMass) * 100.0;
+      const spinMag = Math.hypot(spin[s3], spin[s3 + 1], spin[s3 + 2]);
+      const rad = BASE_STAR_RADIUS * Math.cbrt(mass[sunIdx] / baseMass);
+      const inertI = 0.4 * mass[sunIdx] * rad * rad;
+      mainOmegaMag = spinMag / Math.max(inertI, 1e-6);
+
+      if (focusMode === "HEAVIEST") {
+        focusedIdx = sunIdx;
+        targetPos = [...sunPos];
+      } else if (focusMode === "TARGET") {
+        if (focusedIdx !== -1 && enabled[focusedIdx]) {
+          targetPos = [pos[focusedIdx * 3], pos[focusedIdx * 3 + 1], pos[focusedIdx * 3 + 2]];
+        } else {
+          focusMode = "FIXED";
+          focusedIdx = -1;
+        }
+      }
+    }
+
+    // ランキング抽出
+    const activeList = [];
+    for (let i = 0; i < numParticles; i++) {
+      if (enabled[i]) {
+        const d = Math.hypot(pos[i*3] - sunPos[0], pos[i*3+1] - sunPos[1], pos[i*3+2] - sunPos[2]);
+        activeList.push({ idx: i, mass: mass[i], dist: d });
+      }
+    }
+    if (rankByDist) activeList.sort((a, b) => a.dist - b.dist);
+    else activeList.sort((a, b) => b.mass - a.mass);
+
+    const topList = simMode === "SOLAR" ? activeList : activeList.slice(0, 10);
+    const top10Set = new Set(topList.slice(0, 10).map(item => item.idx));
+    const isFollowing = focusMode !== "FIXED";
+
+    // トレース履歴追加
+    if (!paused && trailMode !== "OFF" && activeCount > 0) {
+      for (let i = 0; i < numParticles; i++) {
+        if (!enabled[i]) continue;
+        if (trailMode === "TOP10" && !top10Set.has(i)) continue;
+        const pt = isFollowing
+          ? [pos[i*3] - targetPos[0], pos[i*3+1] - targetPos[1], pos[i*3+2] - targetPos[2]]
+          : [pos[i*3], pos[i*3+1], pos[i*3+2]];
+        trails[i].push(pt);
+        if (trails[i].length > MAX_TRAIL_LEN) trails[i].shift();
+      }
+    }
+
+    // 描画開始
+    ctx.fillStyle = "#05070c";
+    ctx.fillRect(0, 0, screenW, screenH);
+
+    const cx = screenW / 2;
+    const cy = screenH / 2;
+    const cosY = Math.cos(camYaw), sinY = Math.sin(camYaw);
+    const cosP = Math.cos(camPitch), sinP = Math.sin(camPitch);
+
+    drawGridAndAxis(cx, cy, cosY, sinY, cosP, sinP);
+
+    // 軌跡描画
+    if (trailMode !== "OFF") {
+      ctx.lineWidth = 1;
+      for (let i = 0; i < numParticles; i++) {
+        if (!enabled[i]) continue;
+        if (trailMode === "TOP10" && !top10Set.has(i)) continue;
+        const tr = trails[i];
+        if (tr.length < 2) continue;
+
+        ctx.strokeStyle = `rgb(${baseColors[i*3] >> 1},${baseColors[i*3+1] >> 1},${baseColors[i*3+2] >> 1})`;
+        ctx.beginPath();
+        let valid = false;
+        for (let k = 0; k < tr.length; k++) {
+          const wx = isFollowing ? tr[k][0] + targetPos[0] : tr[k][0];
+          const wy = isFollowing ? tr[k][1] + targetPos[1] : tr[k][1];
+          const wz = isFollowing ? tr[k][2] + targetPos[2] : tr[k][2];
+          const [sx, sy, depth] = projectPoint(wx, wy, wz, cx, cy, cosY, sinY, cosP, sinP);
+          if (depth <= 5.0) { valid = false; continue; }
+          if (!valid) { ctx.moveTo(sx, sy); valid = true; }
+          else { ctx.lineTo(sx, sy); }
+        }
+        ctx.stroke();
+      }
+    }
+
+    // 天体ソート＆描画
+    const renderItems = [];
+    projectedScreenCache = [];
+    for (let i = 0; i < numParticles; i++) {
+      if (!enabled[i]) continue;
+      const [sx, sy, depth, scale] = projectPoint(pos[i*3], pos[i*3+1], pos[i*3+2], cx, cy, cosY, sinY, cosP, sinP);
+      if (depth <= 5.0) continue;
+      const worldRad = (BASE_STAR_RADIUS * 1.6) * Math.cbrt(mass[i] / baseMass);
+      const drawRad = Math.max(1, Math.round(worldRad * scale));
+      projectedScreenCache.push({ idx: i, sx, sy, drawRad });
+      if (sx >= -200 && sx <= screenW + 200 && sy >= -200 && sy <= screenH + 200) {
+        renderItems.push({ idx: i, sx, sy, depth, drawRad });
+      }
+    }
+    renderItems.sort((a, b) => b.depth - a.depth);
+
+    for (const item of renderItems) {
+      const i = item.idx;
+      const r = baseColors[i * 3], g = baseColors[i * 3 + 1], b = baseColors[i * 3 + 2];
+      const isMainSun = i === sunIdx && (mass[sunIdx] / baseMass) >= 3.0;
+      const sprite = getShadedSphereCanvas(r, g, b, item.drawRad, isMainSun);
+      ctx.drawImage(sprite, Math.round(item.sx - sprite.width / 2), Math.round(item.sy - sprite.height / 2));
+
+      if (isFollowing && i === focusedIdx) {
+        ctx.strokeStyle = "#00ffff";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(item.sx, item.sy, item.drawRad + 6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // HUDテキスト更新
+    updateHud(activeCount, sunIdx, sunMassPct, mainOmegaMag, sunPos, topList, isFollowing);
+  }
+
+  requestAnimationFrame(mainLoop);
+}
+
+function updateHud(activeCount, sunIdx, sunMassPct, mainOmegaMag, sunPos, topList, isFollowing) {
+  const currentSpeed = SPEED_LEVELS[speedIdx];
+  const activeDrag = gasDragEnabled ? BASE_GAS_DRAG * gasDragMultiplier : 0.0;
+  const zoomEquiv = (FOV / camDist).toFixed(2);
+  const yawDeg = (((camYaw * 180 / Math.PI) % 360) + 360) % 360;
+  const pitchDeg = camPitch * 180 / Math.PI;
+  const phaseLabel = sunMassPct >= 20.0 ? "2:Disk" : "1:Collapse";
+  const focusStatus = focusMode === "HEAVIEST" ? "HEAVIEST"
+    : (focusMode === "TARGET" && focusedIdx !== -1 ? `#${focusedIdx} (${(mass[focusedIdx]/initialTotalMass*100).toFixed(1)}%)` : "FIXED");
+
+  const spdClass = paused ? "hud-paused" : (currentSpeed > 1 ? "hud-fast" : "hud-line");
+  const dragClass = gasDragEnabled ? "hud-drag-on" : "hud-drag-off";
+
+  document.getElementById("hud-lines").innerHTML = `
+    <div class="hud-line">Bodies: ${activeCount}/${numParticles} | FPS: ${Math.round(currentFps)}</div>
+    <div class="hud-line">Max: ${sunMassPct.toFixed(1)}% (${phaseLabel}) | ω: ${mainOmegaMag.toFixed(4)}</div>
+    <div class="${spdClass}">Spd[V]: ${paused ? `PAUSED [P] (${currentSpeed}x)` : `${currentSpeed}x ([P]:Pause)`} | Zoom: ${zoomEquiv}x</div>
+    <div class="${dragClass}">Drag[F]: ${gasDragEnabled ? `ON(${activeDrag.toFixed(4)})` : "OFF"} | Trail[T/Shift+T]: ${trailMode}</div>
+    <div class="hud-line">Cam: ${yawDeg.toFixed(0)}°/${pitchDeg.toFixed(0)}° | ${focusStatus}</div>
+    <div class="hud-line">Rank[M]: ${rankByDist ? "DIST" : "MASS"} | Help[H]: ${showHelp ? "ON" : "OFF"}</div>
+  `;
+
+  const rankBox = document.getElementById("ranking-box");
+  if (topList.length === 0) {
+    rankBox.innerHTML = "";
+    return;
+  }
+  let html = `<div class="rank-header">${rankByDist ? "Top10 [Dist]" : "Top10 [Mass]"}</div>`;
+  topList.forEach((item, idx) => {
+    const i = item.idx;
+    const pct = (item.mass / initialTotalMass * 100).toFixed(1).padStart(5, " ");
+    const r = baseColors[i*3], g = baseColors[i*3+1], b = baseColors[i*3+2];
+    const sel = isFollowing && i === focusedIdx ? "selected" : "";
+    const namePrefix = (simMode === "SOLAR" && i < SOLAR_SYSTEM_DATA.length) ? SOLAR_SYSTEM_DATA[i].name.slice(0, 6) + " " : "";
+    const suffix = i === sunIdx ? "*" : `D:${Math.round(item.dist)}`;
+    html += `
+      <div class="rank-row ${sel}" onclick="selectBodyFromRank(${i})">
+        <span class="rank-dot" style="background:rgb(${r},${g},${b});"></span>
+        <span>#${String(idx + 1).padStart(2, "0")} ${namePrefix}${pct}% ${suffix}</span>
+      </div>`;
+  });
+  rankBox.innerHTML = html;
+}
+
+function selectBodyFromRank(idx) {
+  if (!enabled[idx]) return;
+  if (focusMode === "TARGET" && focusedIdx === idx) {
+    focusMode = "FIXED";
+    focusedIdx = -1;
+  } else {
+    focusMode = "TARGET";
+    focusedIdx = idx;
+  }
+  trails.forEach(t => t.length = 0);
+}
+
+// --- イベントリスナー設定 ---
+document.getElementById("btn-toggle-mode").addEventListener("click", () => {
+  simMode = simMode === "RANDOM" ? "SOLAR" : "RANDOM";
+  document.getElementById("mode-label").textContent = `Mode: ${simMode}`;
+  document.getElementById("random-params").style.display = simMode === "RANDOM" ? "block" : "none";
+  document.getElementById("solar-params").style.display = simMode === "SOLAR" ? "block" : "none";
+});
+
+document.getElementById("btn-start").addEventListener("click", () => {
+  const gasMult = Math.max(0.0, parseFloat(document.getElementById("in-drag").value) || 0.0);
+  if (simMode === "SOLAR") {
+    startSolarSimulation(gasMult);
+  } else {
+    const num = Math.max(1, parseInt(document.getElementById("in-particles").value, 10) || 500);
+    const spinMult = Math.max(0.0, parseFloat(document.getElementById("in-spin").value) || 0.0);
+    const dispMult = Math.max(0.0, parseFloat(document.getElementById("in-disp").value) || 0.0);
+    startRandomSimulation(num, spinMult, dispMult, gasMult);
+  }
+});
+
+document.getElementById("btn-load").addEventListener("click", () => {
+  document.getElementById("file-loader").click();
+});
+
+document.getElementById("file-loader").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    try {
+      const data = JSON.parse(ev.target.result);
+      let loadInitial = false;
+      if (data.initialSnapshot) {
+        loadInitial = confirm("初期状態からロードしますか？\n[OK] 初期状態から\n[キャンセル] 保存時点の途中状態から");
+      }
+      const src = (loadInitial && data.initialSnapshot) ? data.initialSnapshot : data;
+      initArrays(src.numParticles);
+      baseMass = src.baseMass || INITIAL_MASS;
+      initialTotalMass = src.initialTotalMass || INITIAL_MASS;
+      simMode = src.simMode || "RANDOM";
+      gasDragMultiplier = src.gasDragMultiplier ?? 1.0;
+
+      pos.set(src.pos);
+      vel.set(src.vel);
+      mass.set(src.mass);
+      baseColors.set(src.baseColors);
+      enabled.set(src.enabled);
+      if (src.spin) spin.set(src.spin);
+
+      for (let i = 0; i < numParticles; i++) {
+        radii[i] = BASE_STAR_RADIUS * Math.cbrt(mass[i] / baseMass);
+      }
+      if (!loadInitial && data.acc) acc.set(data.acc);
+      else computeGravityAccInplace(acc);
+
+      initialSnapshot = data.initialSnapshot || null;
+      targetPos = [0, 0, 0];
+      gridOrigin = [0, 0, 0];
+      camYaw = 0; camPitch = 0.45;
+      camDist = simMode === "SOLAR" ? 2000.0 : 1000.0 * Math.sqrt(Math.max(1, numParticles) / 32.0);
+      trailMode = "OFF";
+      paused = true;
+      showHelp = false;
+      speedIdx = 0;
+      focusMode = "FIXED";
+      focusedIdx = -1;
+      rankByDist = simMode === "SOLAR";
+
+      enterSimulationScreen();
+    } catch (err) {
+      alert("JSONファイルの読み込みに失敗しました: " + err.message);
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = "";
+});
+
+// キーボード操作（物理キー event.code でIMEの影響を完全排除）
+window.addEventListener("keydown", (e) => {
+  keysDown.add(e.code);
+
+  if (appState === "INPUT") {
+    if (e.code === "KeyM" && document.activeElement.tagName !== "INPUT") {
+      document.getElementById("btn-toggle-mode").click();
+    } else if (e.code === "Enter" || e.code === "NumpadEnter") {
+      document.getElementById("btn-start").click();
+    } else if (e.code === "KeyL" && document.activeElement.tagName !== "INPUT") {
+      document.getElementById("btn-load").click();
+    }
+    return;
+  }
+
+  // SIMULATION 状態
+  if ((e.ctrlKey || e.metaKey) && e.code === "KeyS") {
+    e.preventDefault();
+    saveSimulation();
+    return;
+  }
+
+  if (e.code === "Escape" && showHelp) {
+    toggleHelp(false);
+  } else if (e.code === "KeyH") {
+    toggleHelp();
+  } else if (e.code === "KeyF") {
+    toggleDrag();
+  } else if (e.code === "KeyT") {
+    trails.forEach(t => t.length = 0);
+    if (e.shiftKey) trailMode = trailMode === "TOP10" ? "OFF" : "TOP10";
+    else trailMode = trailMode === "ALL" ? "OFF" : "ALL";
+  } else if (e.code === "KeyP") {
+    togglePause();
+  } else if (e.code === "KeyV") {
+    changeSpeed(e.shiftKey ? -1 : 1);
+  } else if (e.code === "Period") {
+    speedIdx = Math.min(SPEED_LEVELS.length - 1, speedIdx + 1);
+  } else if (e.code === "Comma") {
+    speedIdx = Math.max(0, speedIdx - 1);
+  } else if (e.code === "KeyR") {
+    backToSetup();
+  } else if (e.code === "KeyC") {
+    toggleHeaviest();
+  } else if (e.code === "KeyO") {
+    resetOrigin(e.shiftKey);
+  } else if (e.code === "KeyM") {
+    rankByDist = !rankByDist;
+  }
+});
+
+window.addEventListener("keyup", (e) => {
+  keysDown.delete(e.code);
+});
+
+// マウス・トラックパッド操作
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+canvas.addEventListener("wheel", (e) => {
+  if (appState !== "SIMULATION" || showHelp) return;
+  e.preventDefault();
+  const dir = e.deltaY < 0 ? 1 : -1;
+  camDist = Math.max(30.0, Math.min(5000000.0, camDist * Math.pow(0.88, dir)));
+}, { passive: false });
+
+canvas.addEventListener("mousedown", (e) => {
+  if (appState !== "SIMULATION" || showHelp) return;
+  if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey)) {
+    isOrbiting = true;
+    lastMousePos = [e.clientX, e.clientY];
+  } else if (e.button === 0) {
+    // キャンバス上の天体クリック追従
+    const mx = e.clientX, my = e.clientY;
+    let bestIdx = -1;
+    let bestDist = Infinity;
+    for (const item of projectedScreenCache) {
+      const d = Math.hypot(item.sx - mx, item.sy - my);
+      if (d <= item.drawRad + 15.0 && d < bestDist) {
+        bestDist = d;
+        bestIdx = item.idx;
+      }
+    }
+    if (bestIdx !== -1) {
+      selectBodyFromRank(bestIdx);
+    } else {
+      // 何もない場所をドラッグした場合も回転できるようにするとトラックパッドで快適
+      isOrbiting = true;
+      lastMousePos = [e.clientX, e.clientY];
+    }
+  }
+});
+
+window.addEventListener("mousemove", (e) => {
+  if (!isOrbiting || appState !== "SIMULATION" || showHelp) return;
+  const dx = e.clientX - lastMousePos[0];
+  const dy = e.clientY - lastMousePos[1];
+  lastMousePos = [e.clientX, e.clientY];
+  if (dx !== 0 || dy !== 0) {
+    camYaw -= dx * 0.008;
+    camPitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, camPitch + dy * 0.008));
+  }
+});
+
+window.addEventListener("mouseup", () => {
+  isOrbiting = false;
+});
+
+// 起動
+requestAnimationFrame(mainLoop);
+</script>
+</body>
+</html>
